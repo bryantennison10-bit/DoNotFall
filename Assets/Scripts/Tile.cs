@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 // Attach this to every hex tile. When a player or bot steps on it,
@@ -7,7 +8,7 @@ using UnityEngine;
 public class Tile : MonoBehaviour
 {
     [Tooltip("Seconds between stepping on the tile and it falling")]
-    public float fallDelay = 0.65f;
+    public float fallDelay = 1.3f;
 
     [Tooltip("Seconds after falling before the tile is destroyed")]
     public float destroyAfter = 2.5f;
@@ -24,36 +25,46 @@ public class Tile : MonoBehaviour
     public bool isTriggered { get; private set; } = false;
 
     private Rigidbody rb;
-    private Collider tileCollider;
+    private Collider[] tileColliders;
     private Renderer[] tileRenderers;
+    private Material[] cachedMaterials;
     private Color[] originalColors;
     private Vector3 originalLocalPos;
+    private bool isFalling = false;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        tileCollider = GetComponent<Collider>();
-        if (tileCollider == null)
-        {
-            tileCollider = GetComponentInChildren<Collider>();
-        }
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody>();
 
         rb.isKinematic = true;
         rb.useGravity = false;
 
+        tileColliders = GetComponentsInChildren<Collider>();
         tileRenderers = GetComponentsInChildren<Renderer>();
+
         if (tileRenderers != null && tileRenderers.Length > 0)
         {
+            cachedMaterials = new Material[tileRenderers.Length];
             originalColors = new Color[tileRenderers.Length];
+
             for (int i = 0; i < tileRenderers.Length; i++)
             {
-                if (tileRenderers[i].material.HasProperty("_Color"))
+                if (tileRenderers[i] != null)
                 {
-                    originalColors[i] = tileRenderers[i].material.color;
-                }
-                else if (tileRenderers[i].material.HasProperty("_BaseColor"))
-                {
-                    originalColors[i] = tileRenderers[i].material.GetColor("_BaseColor");
+                    cachedMaterials[i] = tileRenderers[i].material;
+                    if (cachedMaterials[i].HasProperty("_Color"))
+                    {
+                        originalColors[i] = cachedMaterials[i].color;
+                    }
+                    else if (cachedMaterials[i].HasProperty("_BaseColor"))
+                    {
+                        originalColors[i] = cachedMaterials[i].GetColor("_BaseColor");
+                    }
+                    else
+                    {
+                        originalColors[i] = Color.white;
+                    }
                 }
             }
         }
@@ -61,9 +72,22 @@ public class Tile : MonoBehaviour
 
     void OnCollisionEnter(Collision col)
     {
-        if (isTriggered) return;
+        CheckCharacterStep(col);
+    }
 
-        // Verify if the colliding object is a Player or a Bot
+    void OnCollisionStay(Collision col)
+    {
+        CheckCharacterStep(col);
+    }
+
+    private void CheckCharacterStep(Collision col)
+    {
+        if (isTriggered || isFalling) return;
+
+        // Do not trigger collapse before match starts (e.g. during countdown)
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
+
+        // Verify if colliding object is Player or Bot
         bool isCharacter = col.gameObject.CompareTag("Player") ||
                            col.gameObject.CompareTag("Bot") ||
                            col.collider.CompareTag("Player") ||
@@ -80,16 +104,16 @@ public class Tile : MonoBehaviour
 
         if (isCharacter)
         {
-            // Only trigger if stepping from top (contact normal pointing down roughly)
+            // Only trigger if stepping from top / standing on it
             if (col.contactCount > 0)
             {
                 Vector3 normal = col.contacts[0].normal;
-                if (normal.y < -0.3f || col.transform.position.y >= transform.position.y)
+                if (normal.y < -0.2f || col.transform.position.y >= transform.position.y - 0.2f)
                 {
                     TriggerCollapse();
                 }
             }
-            else
+            else if (col.transform.position.y >= transform.position.y - 0.2f)
             {
                 TriggerCollapse();
             }
@@ -98,8 +122,9 @@ public class Tile : MonoBehaviour
 
     public void TriggerCollapse()
     {
-        if (isTriggered) return;
+        if (isTriggered || isFalling) return;
         isTriggered = true;
+
         AudioManager.Instance?.PlayTileWarning();
         StartCoroutine(CollapseSequence());
     }
@@ -112,29 +137,28 @@ public class Tile : MonoBehaviour
         while (elapsed < fallDelay)
         {
             elapsed += Time.deltaTime;
-            float t = elapsed / fallDelay;
+            float t = Mathf.Clamp01(elapsed / fallDelay);
 
             // Shake horizontally
             float offsetX = Mathf.Sin(elapsed * shakeFrequency) * shakeMagnitude * (0.5f + t * 0.5f);
             float offsetZ = Mathf.Cos(elapsed * shakeFrequency * 1.3f) * shakeMagnitude * (0.5f + t * 0.5f);
             transform.localPosition = originalLocalPos + new Vector3(offsetX, 0f, offsetZ);
 
-            // Interpolate color towards warning color
-            if (tileRenderers != null && originalColors != null)
+            // Smoothly interpolate colors towards warning color
+            if (cachedMaterials != null && originalColors != null)
             {
-                for (int i = 0; i < tileRenderers.Length; i++)
+                for (int i = 0; i < cachedMaterials.Length; i++)
                 {
-                    if (tileRenderers[i] == null) continue;
-                    Material mat = tileRenderers[i].material;
+                    if (cachedMaterials[i] == null) continue;
                     Color blended = Color.Lerp(originalColors[i], warningColor, t);
 
-                    if (mat.HasProperty("_Color"))
+                    if (cachedMaterials[i].HasProperty("_Color"))
                     {
-                        mat.color = blended;
+                        cachedMaterials[i].color = blended;
                     }
-                    if (mat.HasProperty("_BaseColor"))
+                    if (cachedMaterials[i].HasProperty("_BaseColor"))
                     {
-                        mat.SetColor("_BaseColor", blended);
+                        cachedMaterials[i].SetColor("_BaseColor", blended);
                     }
                 }
             }
@@ -147,24 +171,31 @@ public class Tile : MonoBehaviour
 
     private void FallDown()
     {
+        isFalling = true;
         transform.localPosition = originalLocalPos;
-        rb.isKinematic = false;
-        rb.useGravity = true;
 
-        rb.velocity = new Vector3(0, -3f, 0);
+        // Detach from parent floor so parent transform doesn't interfere with physics
+        transform.SetParent(null);
+
+        // Immediately disable all colliders so falling tile doesn't drag the player or block paths
+        if (tileColliders != null)
+        {
+            foreach (Collider col in tileColliders)
+            {
+                if (col != null) col.enabled = false;
+            }
+        }
+
+        rb.isKinematic = false;
+        rb.useGravity  = true;
+
+        // Zero out any existing velocity and give a strong downward velocity
+        rb.velocity        = new Vector3(0f, -12f, 0f);
+        rb.angularVelocity = Vector3.zero;
+        rb.drag            = 0f;
 
         AudioManager.Instance?.PlayTileDrop();
-        StartCoroutine(DisableColliderRoutine());
 
         Destroy(gameObject, destroyAfter);
-    }
-
-    private IEnumerator DisableColliderRoutine()
-    {
-        yield return new WaitForSeconds(0.12f);
-        if (tileCollider != null)
-        {
-            tileCollider.enabled = false;
-        }
     }
 }

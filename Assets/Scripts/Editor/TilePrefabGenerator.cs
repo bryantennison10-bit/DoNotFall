@@ -47,7 +47,7 @@ public class TilePrefabGenerator : MonoBehaviour
             // Instantiate a copy in the scene (temporary)
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(model);
             instance.name = tileName;
-            instance.transform.localScale = new Vector3(5f, 5f, 5f);
+            instance.transform.localScale = new Vector3(2f, 2f, 2f);
 
             // ---- Create & apply unique material with authentic color ----
             // This bypasses the missing colormap.png texture issue in GLB imports.

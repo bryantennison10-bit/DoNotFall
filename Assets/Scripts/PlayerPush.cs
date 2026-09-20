@@ -1,16 +1,16 @@
 using UnityEngine;
 
 // Attached to players and bots.
-// Applies a reciprocal horizontal shove on contact,
+// Applies a single balanced horizontal impulse on contact,
 // enabling the iconic .io mechanic of bumping rivals off hex tiles.
 [RequireComponent(typeof(Rigidbody))]
 public class PlayerPush : MonoBehaviour
 {
     [Tooltip("Strength of the push impulse on collision")]
-    public float pushForce = 7f;
+    public float pushForce = 5.5f;
 
     [Tooltip("Minimum time between push events to avoid vibration")]
-    public float cooldown = 0.2f;
+    public float cooldown = 0.25f;
 
     private float lastPushTime = -1f;
     private Rigidbody rb;
@@ -22,6 +22,9 @@ public class PlayerPush : MonoBehaviour
 
     void OnCollisionEnter(Collision col)
     {
+        // Only push during active gameplay
+        if (GameManager.Instance != null && !GameManager.Instance.IsGameActive) return;
+
         if (Time.time - lastPushTime < cooldown) return;
 
         bool isRival = col.gameObject.CompareTag("Player") ||
@@ -41,10 +44,10 @@ public class PlayerPush : MonoBehaviour
             }
             pushDir.Normalize();
 
-            // Push self away
-            rb.AddForce(pushDir * pushForce, ForceMode.Impulse);
+            // Push self away slightly
+            rb.AddForce(pushDir * (pushForce * 0.5f), ForceMode.Impulse);
 
-            // Also push the other character in opposite direction if it has a Rigidbody
+            // Push the rival away
             Rigidbody otherRb = col.gameObject.GetComponent<Rigidbody>();
             if (otherRb != null && !otherRb.isKinematic)
             {

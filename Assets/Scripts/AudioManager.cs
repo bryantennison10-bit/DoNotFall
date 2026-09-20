@@ -17,6 +17,7 @@ public class AudioManager : MonoBehaviour
     private AudioClip countdownGoClip;
     private AudioClip victoryClip;
     private AudioClip defeatClip;
+    private AudioClip coinClip;
 
     void Awake()
     {
@@ -44,6 +45,12 @@ public class AudioManager : MonoBehaviour
         countdownGoClip = CreateTone(0.28f, 880f, 1100f, 0.4f);
         victoryClip = CreateMelody(new float[] { 523.25f, 659.25f, 783.99f, 1046.50f }, 0.12f, 0.4f);
         defeatClip = CreateMelody(new float[] { 440f, 370f, 311f, 261f }, 0.18f, 0.4f);
+        coinClip = CreateMelody(new float[] { 987.77f, 1318.51f }, 0.08f, 0.45f);
+    }
+
+    public void PlayCoin()
+    {
+        if (audioSource && coinClip) audioSource.PlayOneShot(coinClip);
     }
 
     public void PlayJump()

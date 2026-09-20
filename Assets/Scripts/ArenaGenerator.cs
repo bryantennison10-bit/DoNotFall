@@ -19,6 +19,9 @@ public class ArenaGenerator : MonoBehaviour
     [Tooltip("Distance between tile centers — 0 to auto-calculate from tile width")]
     public float tileSpacing = 0f;
 
+    [Tooltip("Visible gap between adjacent tiles so they do not overlap or clip into each other")]
+    public float tileGap = 0.08f;
+
     [Header("Multi-Floor Settings")]
     [Tooltip("Number of floors stacked vertically (typically 3 in Do Not Fall .io)")]
     public int floorCount = 3;
@@ -79,12 +82,20 @@ public class ArenaGenerator : MonoBehaviour
     (float xStep, float zStep) MeasureSpacing(GameObject prefab)
     {
         GameObject temp = Instantiate(prefab, Vector3.zero, Quaternion.identity);
+
+        // Apply the same scale EnsureTileComponents would apply,
+        // so measured spacing matches actual in-game tile size.
+        if (temp.transform.localScale == Vector3.one)
+        {
+            temp.transform.localScale = new Vector3(2f, 2f, 2f);
+        }
+
         Renderer[] renderers = temp.GetComponentsInChildren<Renderer>();
 
         if (renderers.Length == 0)
         {
             DestroyImmediate(temp);
-            return (3.6f, 4.16f);
+            return (2.0f + tileGap, 1.732f + tileGap);
         }
 
         Bounds bounds = renderers[0].bounds;
@@ -92,8 +103,12 @@ public class ArenaGenerator : MonoBehaviour
 
         float measuredWidth = bounds.size.x;
         float measuredDepth = bounds.size.z;
-        float xStep = measuredWidth * 0.75f;
-        float zStep = measuredDepth;
+
+        // Correct regular pointy-topped hex packing:
+        // Horizontal distance between adjacent tile columns:
+        float xStep = measuredWidth + tileGap;
+        // Vertical distance between adjacent tile rows:
+        float zStep = (measuredDepth * 0.75f) + (tileGap * 0.75f);
 
         DestroyImmediate(temp);
         return (xStep, zStep);
@@ -104,6 +119,13 @@ public class ArenaGenerator : MonoBehaviour
         if (generateOnStart)
         {
             Generate();
+        }
+
+        // Auto-ensure GameManager exists so match, bots, and UI start properly
+        if (FindObjectOfType<GameManager>() == null)
+        {
+            GameObject gmObj = new GameObject("GameManager");
+            gmObj.AddComponent<GameManager>();
         }
     }
 
@@ -126,8 +148,8 @@ public class ArenaGenerator : MonoBehaviour
         float xStep, zStep;
         if (tileSpacing > 0f)
         {
-            xStep = tileSpacing * 1.5f;
-            zStep = tileSpacing * Mathf.Sqrt(3f);
+            xStep = tileSpacing + tileGap;
+            zStep = (tileSpacing * (Mathf.Sqrt(3f) / 2f)) + (tileGap * 0.75f);
         }
         else
         {
@@ -153,8 +175,9 @@ public class ArenaGenerator : MonoBehaviour
 
                 for (int r = r1; r <= r2; r++)
                 {
-                    float x = xStep * q;
-                    float z = zStep * (r + q / 2f);
+                    // Regular hex axial coordinate mapping:
+                    float x = xStep * (q + r / 2f);
+                    float z = zStep * r;
 
                     // Pick from tilePrefabs (grass, sand, dirt, stone, water)
                     GameObject prefab = tilePrefabs[Random.Range(0, tilePrefabs.Length)];
@@ -217,18 +240,43 @@ public class ArenaGenerator : MonoBehaviour
 
     private void EnsureTileComponents(GameObject tileObj)
     {
-        // 1. Auto-scale if raw 1-unit model
+        // 1. Auto-scale only if the tile is still at default scale 1
+        //    (prefabs baked at scale 2 won't be re-scaled)
         if (tileObj.transform.localScale == Vector3.one)
         {
-            tileObj.transform.localScale = new Vector3(5f, 5f, 5f);
+            tileObj.transform.localScale = new Vector3(2f, 2f, 2f);
         }
 
-        // 2. Ensure Collider
-        if (tileObj.GetComponentInChildren<Collider>() == null)
+        // 2. Ensure Collider: prefer exact convex MeshCollider matching the hex tile
+        Collider existingCol = tileObj.GetComponentInChildren<Collider>();
+        if (existingCol == null)
         {
-            BoxCollider box = tileObj.AddComponent<BoxCollider>();
-            box.size = new Vector3(1f, 0.2f, 1.155f);
-            box.center = new Vector3(0f, 0.1f, 0f);
+            MeshFilter mf = tileObj.GetComponentInChildren<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null)
+            {
+                MeshCollider mc = tileObj.AddComponent<MeshCollider>();
+                mc.convex = true;
+                mc.sharedMesh = mf.sharedMesh;
+                existingCol = mc;
+            }
+            else
+            {
+                BoxCollider box = tileObj.AddComponent<BoxCollider>();
+                box.size = new Vector3(1f, 0.2f, 1.155f);
+                box.center = new Vector3(0f, 0.1f, 0f);
+                existingCol = box;
+            }
+        }
+
+        if (existingCol != null && existingCol.material == null)
+        {
+            PhysicMaterial tileMat = new PhysicMaterial("TileLowFriction")
+            {
+                dynamicFriction = 0.05f,
+                staticFriction = 0.05f,
+                frictionCombine = PhysicMaterialCombine.Minimum
+            };
+            existingCol.material = tileMat;
         }
 
         // 3. Ensure Rigidbody

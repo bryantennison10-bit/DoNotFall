@@ -155,8 +155,10 @@ MonoBehaviour:
   - {fileID: 4608886005965725870, guid: 958085c0857f5784a903ed7a206a0e4e, type: 3}
   radius: 4
   tileSpacing: 0
+  tileGap: 0.08
   floorCount: 3
   floorHeightSpacing: 7.5
+  colorfulMode: 0
   overrideTileColors: 0
   floorColors:
   - {r: 0.35, g: 0.85, b: 0.35, a: 1}
@@ -291,6 +293,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   pushForce: 6
+  cooldown: 0.2
 --- !u!114 &858803234
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -304,7 +307,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   moveSpeed: 5
+  rotationSpeed: 15
   jumpForce: 6
+  leapSpeed: 8.5
+  jumpCooldown: 0.45
+  fallGravity: 28
+  groundCheckDistance: 0.35
+  groundLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  enableAutoJump: 1
 --- !u!54 &858803235
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -445,6 +457,7 @@ MonoBehaviour:
   target: {fileID: 858803240}
   offset: {x: 0, y: 6, z: -8}
   smoothSpeed: 5
+  minY: -25
 --- !u!1001 &1644211528
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -500,6 +513,14 @@ PrefabInstance:
     - target: {fileID: 4194235284286286908, guid: ee93a1fbde7914c47b91f3f204efd93d, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4750428947598307324, guid: ee93a1fbde7914c47b91f3f204efd93d, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.041110877
+      objectReference: {fileID: 0}
+    - target: {fileID: 4750428947598307324, guid: ee93a1fbde7914c47b91f3f204efd93d, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.01472521
       objectReference: {fileID: 0}
     - target: {fileID: 9155925639000459465, guid: ee93a1fbde7914c47b91f3f204efd93d, type: 3}
       propertyPath: partSelections.Array.data[12].variantIndex

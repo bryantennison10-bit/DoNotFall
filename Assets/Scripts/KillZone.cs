@@ -6,6 +6,8 @@ public class KillZone : MonoBehaviour
 {
     private void OnTriggerEnter(Collider other)
     {
+        if (GameManager.Instance == null || !GameManager.Instance.IsGameActive) return;
+
         // Play elimination water splash
         AudioManager.Instance?.PlaySplash();
 
